@@ -27,7 +27,8 @@ function init() {
   initCustomCharacterForm();
   updateRosterSummary();
   applySettings();
-  updateTrendHint();
+  initRotationPanel();
+  renderRotation();
   setInterval(tickRotation, 30 * 1000);
 }
 
@@ -195,41 +196,71 @@ function nextTrendChangeMs(day) {
   return wall - (easternWallMs(wall) - wall);
 }
 
-function predictedTrend(day) {
+// The rotation each user has set (or the default order) and which entry is today.
+function getRotation() {
+  const r = settings.trendRotation;
+  return Array.isArray(r) && r.length ? r : TREND_ROTATION;
+}
+function rotationIndexAt(day) {
   const anchor = settings.trendAnchor || DEFAULT_TREND_ANCHOR;
-  const n = TREND_ROTATION.length;
-  return TREND_ROTATION[(((anchor.index + day - anchor.day) % n) + n) % n];
+  const n = getRotation().length;
+  return (((anchor.index + day - anchor.day) % n) + n) % n;
+}
+function predictedTrend(day) {
+  return getRotation()[rotationIndexAt(day)];
+}
+function autoFillOn() {
+  return settings.rotationAutoFill !== false;
 }
 
-// Once per trend day, fill in that day's trend (and its default bonus). Within a day
-// the user's own choice is left alone. Returns true when it changed the trend day.
-function syncTrendToRotation() {
+// Puts today's rotation trend (and its default bonus) in the Trend field.
+function fillTodaysTrend() {
   const day = trendDayAt();
-  if (settings.trendDay === day) return false;
   settings.trendDay = day;
   settings.trendCategory = predictedTrend(day);
   settings.trendBonus = TREND_BONUS_DEFAULTS[settings.trendCategory] ?? settings.trendBonus;
   persistSettings();
+}
+
+// Once per trend day, fill in that day's trend. Within a day the user's own choice
+// is left alone. Returns true when it changed the trend.
+function syncTrendToRotation() {
+  if (!autoFillOn()) return false;
+  if (settings.trendDay === trendDayAt()) return false;
+  fillTodaysTrend();
   return true;
 }
 
-// Running the optimizer with one of the rotation's trends selected marks it as
-// today's trend, so the following days are predicted from it.
+// Running the optimizer with a trend from the rotation selected marks it as today's
+// trend. If it appears more than once, the nearest entry from today onwards is used.
 function anchorRotationToSelection() {
-  const index = TREND_ROTATION.indexOf(settings.trendCategory);
-  if (index < 0) return;
+  if (!autoFillOn()) return;
+  const rotation = getRotation();
   const day = trendDayAt();
-  settings.trendAnchor = { day, index };
+  const todayIndex = rotationIndexAt(day);
+  const n = rotation.length;
+  let best = -1;
+  for (let step = 0; step < n; step++) {
+    const i = (todayIndex + step) % n;
+    if (rotation[i] === settings.trendCategory) { best = i; break; }
+  }
+  if (best < 0) return;
+  settings.trendAnchor = { day, index: best };
   settings.trendDay = day;
   persistSettings();
+  renderRotation();
 }
 
+// Runs every 30 s. Re-renders the list only when the trend day changes, so an open
+// dropdown in the panel isn't closed under the user.
+let renderedTrendDay = null;
 function tickRotation() {
   if (syncTrendToRotation()) {
     applySettings();
     if (lastView?.type === 'results') runOptimizer();
   }
-  updateTrendHint();
+  if (trendDayAt() !== renderedTrendDay) renderRotation();
+  else updateTrendHint();
 }
 
 function formatDuration(ms) {
@@ -246,25 +277,126 @@ function trendLabel(trend) {
   return I18N.data(type, trend);
 }
 
-function updateTrendHint() {
+// ── TREND ROTATION PANEL ───────────────────────────────────────────────────
+// Changes the rotation while keeping today on the entry at `todayIndex`.
+function setRotation(rotation, todayIndex) {
+  settings.trendRotation = rotation;
+  settings.trendAnchor = { day: trendDayAt(), index: todayIndex };
+  persistSettings();
+}
+
+// After today's entry changes, update the Trend field to match (when auto-fill is on).
+function todaysEntryChanged() {
+  if (autoFillOn()) { fillTodaysTrend(); applySettings(); }
+  renderRotation();
+}
+
+function initRotationPanel() {
+  const autoFill = document.getElementById('rotationAutoFill');
+  autoFill.checked = autoFillOn();
+  autoFill.addEventListener('change', () => {
+    settings.rotationAutoFill = autoFill.checked;
+    persistSettings();
+    if (autoFill.checked) todaysEntryChanged(); else renderRotation();
+  });
+
+  document.getElementById('btnAddRotationRow').addEventListener('click', () => {
+    const rotation = [...getRotation()];
+    const todayIndex = rotationIndexAt(trendDayAt());
+    rotation.push(TREND_ROTATION.find(t => !rotation.includes(t)) || TREND_ROTATION[0]);
+    setRotation(rotation, todayIndex);
+    renderRotation();
+  });
+
+  document.getElementById('btnResetRotation').addEventListener('click', () => {
+    if (!confirm(I18N.t('rotation.resetConfirm'))) return;
+    delete settings.trendRotation;
+    delete settings.trendAnchor;
+    persistSettings();
+    todaysEntryChanged();
+  });
+
+  const list = document.getElementById('rotationList');
+  list.addEventListener('change', e => {
+    const rotation = [...getRotation()];
+    const todayIndex = rotationIndexAt(trendDayAt());
+    if (e.target.dataset.rotTrend !== undefined) {
+      const i = +e.target.dataset.rotTrend;
+      rotation[i] = e.target.value;
+      setRotation(rotation, todayIndex);
+      if (i === todayIndex) todaysEntryChanged(); else renderRotation();
+    } else if (e.target.dataset.rotToday !== undefined) {
+      setRotation(rotation, +e.target.dataset.rotToday);
+      todaysEntryChanged();
+    }
+  });
+  list.addEventListener('click', e => {
+    const btn = e.target.closest('[data-rot-remove]');
+    if (!btn) return;
+    const rotation = [...getRotation()];
+    if (rotation.length <= 1) return;
+    const i = +btn.dataset.rotRemove;
+    let todayIndex = rotationIndexAt(trendDayAt());
+    rotation.splice(i, 1);
+    if (i < todayIndex) todayIndex--;
+    setRotation(rotation, todayIndex % rotation.length);
+    if (i === todayIndex) todaysEntryChanged(); else renderRotation();
+  });
+}
+
+function renderRotation() {
+  const rotation = getRotation();
   const day = trendDayAt();
-  const today = predictedTrend(day);
+  const todayIndex = rotationIndexAt(day);
+  const n = rotation.length;
+  renderedTrendDay = day;
+  const list = document.getElementById('rotationList');
+  list.innerHTML = '';
+  rotation.forEach((trend, i) => {
+    const offset = (i - todayIndex + n) % n;
+    const when = offset === 0 ? I18N.t('rotation.today')
+      : offset === 1 ? I18N.t('rotation.tomorrow')
+      : formatTrendDay(day + offset);
+    const li = document.createElement('li');
+    li.className = `rotation-row${offset === 0 ? ' today' : ''}`;
+    li.innerHTML = `
+      <span class="rotation-num">${i + 1}</span>
+      <select data-rot-trend="${i}" aria-label="${I18N.t('rotation.entry', { n: i + 1 })}"></select>
+      <label class="rotation-when" title="${I18N.t('rotation.setToday')}">
+        <input type="radio" name="rotationToday" data-rot-today="${i}" ${offset === 0 ? 'checked' : ''} />
+        <span>${when}</span>
+      </label>
+      <button type="button" class="rotation-remove" data-rot-remove="${i}" ${n <= 1 ? 'disabled' : ''}
+        title="${I18N.t('rotation.remove')}" aria-label="${I18N.t('rotation.remove')}">✕</button>`;
+    fillTrendOptions(li.querySelector('select'), trend, false);
+    list.appendChild(li);
+  });
+  updateTrendHint();
+}
+
+function updateTrendHint() {
+  const hint = document.getElementById('trendRotationHint');
+  if (!autoFillOn()) { hint.innerHTML = I18N.t('rotation.off'); return; }
+  const day = trendDayAt();
   const selected = document.getElementById('trendCategory').value;
-  let html = I18N.t('rotation.status', {
-    today: trendLabel(today),
+  let html = I18N.t('rotation.next', {
     next: trendLabel(predictedTrend(day + 1)),
     time: formatDuration(nextTrendChangeMs(day) - Date.now()),
   });
-  if (TREND_ROTATION.includes(selected) && selected !== today) {
+  if (selected && getRotation().includes(selected) && selected !== predictedTrend(day)) {
     html += '<br>' + I18N.t('rotation.reanchor', { trend: trendLabel(selected) });
   }
-  document.getElementById('trendRotationHint').innerHTML = html;
+  hint.innerHTML = html;
 }
 
 // ── TREND DROPDOWN ─────────────────────────────────────────────────────────
 function populateTrendDropdown() {
-  const sel = document.getElementById('trendCategory');
-  sel.innerHTML = `<option value="">${I18N.t('settings.none')}</option>`;
+  fillTrendOptions(document.getElementById('trendCategory'), settings.trendCategory, true);
+}
+
+// Fills a <select> with every trend option, grouped by kind.
+function fillTrendOptions(sel, selectedValue, includeNone) {
+  sel.innerHTML = includeNone ? `<option value="">${I18N.t('settings.none')}</option>` : '';
 
   // Collect options: dish types + ingredient names + ingredient categories (like 'Fruit')
   const dishTypes = [...new Set(masterData.dishes.map(d => d.type))].sort();
@@ -279,7 +411,7 @@ function populateTrendDropdown() {
       const opt = document.createElement('option');
       opt.value = item;
       opt.textContent = I18N.data(type, item);
-      if (item === settings.trendCategory) opt.selected = true;
+      if (item === selectedValue) opt.selected = true;
       grp.appendChild(opt);
     });
     sel.appendChild(grp);
@@ -1040,7 +1172,7 @@ document.addEventListener('languagechange', () => {
   renderDishes();
   renderCharacters();
   updateRosterSummary();
-  updateTrendHint();
+  renderRotation();
   if (lastView?.type === 'results') showResults(lastView.data);
   if (lastView?.type === 'error') showError(lastView.key, lastView.variables);
 });

@@ -88,6 +88,34 @@ main { max-width: 1300px; margin: 0 auto; padding: 2rem; }
   display: grid; grid-template-columns: 320px 1fr; gap: 1.5rem; align-items: start;
 }
 @media (max-width: 900px) { .optimizer-grid { grid-template-columns: 1fr; } }
+.side-column { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+
+/* ── TREND ROTATION ── */
+.rotation-toggle {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 0.75rem; font-weight: 600; color: var(--text2); margin-bottom: 0.5rem;
+}
+.rotation-list { list-style: none; display: flex; flex-direction: column; gap: 0.35rem; margin: 0.75rem 0; }
+.rotation-row {
+  display: grid; grid-template-columns: 0.8rem minmax(0, 1fr) 5.4rem 1.5rem; align-items: center; gap: 0.3rem;
+  padding: 0.25rem 0.35rem; border: 1px solid transparent; border-radius: var(--radius);
+}
+.rotation-row.today { border-color: var(--accent); background: rgba(245,166,35,0.06); }
+.rotation-row select { padding: 0.35rem 0.25rem 0.35rem 0.4rem; font-size: 0.74rem; }
+.rotation-num { font-family: var(--mono); font-size: 0.7rem; color: var(--text3); text-align: right; }
+.rotation-when {
+  display: flex; align-items: center; gap: 0.35rem; cursor: pointer;
+  font-family: var(--mono); font-size: 0.7rem; color: var(--text3); white-space: nowrap;
+}
+.rotation-when input { accent-color: var(--accent); cursor: pointer; margin: 0; }
+.rotation-row.today .rotation-when { color: var(--accent); }
+.rotation-remove {
+  background: transparent; border: 1px solid var(--border2); border-radius: var(--radius);
+  color: var(--text3); cursor: pointer; font-size: 0.7rem; height: 1.6rem;
+}
+.rotation-remove:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
+.rotation-remove:disabled { opacity: 0.3; cursor: default; }
+.rotation-hint { margin-top: 0.75rem; line-height: 1.6; }
 @media (max-width: 700px) {
   .header-inner { height: auto; min-height: 64px; padding: 0.6rem 1rem; flex-wrap: wrap; gap: 0.5rem; }
   .header-actions { width: 100%; flex: 0 0 100%; justify-content: space-between; }

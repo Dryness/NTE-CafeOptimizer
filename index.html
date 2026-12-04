@@ -39,6 +39,7 @@
     <section id="tab-optimizer" class="tab-content active">
       <div class="optimizer-grid">
 
+        <div class="side-column">
         <div class="panel settings-panel">
           <h2 class="panel-title" data-i18n="settings.title">Settings</h2>
 
@@ -53,7 +54,6 @@
             <select id="trendCategory">
               <option value="" data-i18n="settings.none">— None —</option>
             </select>
-            <span class="field-hint" id="trendRotationHint"></span>
           </div>
 
           <div class="field-group">
@@ -76,6 +76,22 @@
           </button>
 
           <div class="roster-summary" id="rosterSummary"></div>
+        </div>
+
+        <div class="panel rotation-panel">
+          <div class="panel-header">
+            <h2 class="panel-title" data-i18n="rotation.title">Trend Rotation</h2>
+            <button type="button" class="btn-bulk" id="btnResetRotation" data-i18n="rotation.reset">Reset</button>
+          </div>
+          <div class="setting-row rotation-toggle">
+            <label for="rotationAutoFill" data-i18n="rotation.autoFill">Auto-fill trend daily</label>
+            <input type="checkbox" id="rotationAutoFill" checked>
+          </div>
+          <span class="field-hint" data-i18n="rotation.help">Trends change at noon US Eastern. Set the order your game cycles through and mark today's trend.</span>
+          <ol class="rotation-list" id="rotationList"></ol>
+          <button type="button" class="btn-bulk" id="btnAddRotationRow" data-i18n="rotation.add">+ Add Trend</button>
+          <span class="field-hint rotation-hint" id="trendRotationHint"></span>
+        </div>
         </div>
 
         <div class="panel results-panel">
