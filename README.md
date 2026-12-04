@@ -17,6 +17,10 @@ This fork adds:
 
 These changes have been submitted upstream in [Kuro-121#5](https://github.com/Kuro-121/NTE-CafeOptimizer/pull/5).
 
+Fork only (not part of the upstream PR):
+- Daily trend auto-fill: the trend follows the observed six-day rotation (Coffee Beans → Main Dishes → Desserts → Beverages → Flour → Fruit), changing at noon US Eastern. Running the optimizer with a rotation trend selected re-anchors the rotation to that trend for today.
+- Swap highlights: results mark the dishes and characters to swap in (NEW) and out, compared with your setup from the last earlier day you ran the optimizer. Among equally good setups, the one closest to that setup is preferred.
+
 ## Features
 - Full optimizer engine (Traffic Flat/Multiply, Price Flat/Multiply)
 - Trend bonuses applied automatically

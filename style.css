@@ -166,6 +166,20 @@ select option { background: var(--bg3); }
 .result-dish-price { color: var(--accent); }
 .result-dish-income { color: var(--green); }
 .trend-badge { font-size: 0.7rem; }
+.result-dish.swap-in { border-color: var(--green); background: rgba(74,222,128,0.06); }
+.swap-badge {
+  font-family: var(--mono); font-size: 0.6rem; font-weight: 500; letter-spacing: 0.06em;
+  text-transform: uppercase; padding: 0.05rem 0.4rem; border-radius: 999px;
+  background: rgba(74,222,128,0.15); color: var(--green);
+}
+.swap-out { font-family: var(--mono); font-size: 0.75rem; color: var(--red); margin-top: 0.4rem; }
+.result-changes {
+  font-family: var(--mono); font-size: 0.78rem; color: var(--green);
+  border: 1px solid var(--green); background: rgba(74,222,128,0.06);
+  border-radius: var(--radius); padding: 0.5rem 0.75rem; line-height: 1.6;
+}
+.result-changes span { color: var(--text2); }
+.result-changes.unchanged { color: var(--text2); border-color: var(--border2); background: var(--bg3); }
 
 .result-log { display: flex; flex-direction: column; gap: 0.3rem; }
 .log-entry {

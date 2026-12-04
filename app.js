@@ -1,6 +1,7 @@
 // ── STORAGE KEYS ───────────────────────────────────────────────────────────
 const DATA_KEY     = 'cafe_origen_data_v2';   // { dishes: {}, characters: {}, customCharacters: [] } — keyed by name
 const SETTINGS_KEY = 'cafe_origen_settings';
+const SETUPS_KEY   = 'cafe_origen_setups';    // { prev, today }: the best setup of the latest and of an earlier trend day
 
 // Master data from data.json (never mutated, never stored)
 let masterData = { ingredients: [], dishes: [], characters: [] };
@@ -16,6 +17,7 @@ function init() {
   masterData = MASTER_DATA;
   I18N.apply();
   loadSettings();
+  syncTrendToRotation();
   loadUserState();
   reconcileCustomCharacters();
   seedUserState();
@@ -25,6 +27,8 @@ function init() {
   initCustomCharacterForm();
   updateRosterSummary();
   applySettings();
+  updateTrendHint();
+  setInterval(tickRotation, 30 * 1000);
 }
 
 // Combined list of built-in + user-created characters.
@@ -129,13 +133,17 @@ function loadSettings() {
   } catch {}
 }
 
+function persistSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+}
+
 function saveSettings() {
   settings.cafesOwned     = parseInt(document.getElementById('cafesOwned').value) || 1;
   settings.trendCategory  = document.getElementById('trendCategory').value;
   settings.trendBonus     = parseFloat(document.getElementById('trendBonus').value) || 0;
   settings.popularityBonus = parseFloat(document.getElementById('popularityBonus').value) || 0;
   settings.hotoriCatDecor = document.getElementById('hotoriCatDecor').checked;
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  persistSettings();
 }
 
 function applySettings() {
@@ -155,6 +163,103 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
   });
 });
+
+// ── TREND ROTATION ─────────────────────────────────────────────────────────
+// The daily trend follows a fixed six-day cycle (checked in-game 2026-11-20 → 12-04)
+// and changes at 12:00 US Eastern, DST or not. A "trend day" is numbered by the
+// Eastern calendar date on which it started (days since 1970-01-01).
+const TREND_ROTATION = ['Coffee Beans', 'Main Dishes', 'Desserts', 'Beverages', 'Flour', 'Fruit'];
+const TREND_TIME_ZONE = 'America/New_York';
+const TREND_CHANGE_HOUR = 12;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Used until the user anchors the rotation themselves: Coffee Beans from 2026-12-03 noon ET.
+const DEFAULT_TREND_ANCHOR = { day: Date.UTC(2026, 11, 3) / DAY_MS, index: 0 };
+
+const easternFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: TREND_TIME_ZONE, hourCycle: 'h23',
+  year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+// Eastern wall-clock time of an instant, expressed as if it were UTC milliseconds.
+function easternWallMs(ms) {
+  const p = Object.fromEntries(easternFormat.formatToParts(new Date(ms)).map(x => [x.type, +x.value]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+}
+
+function trendDayAt(ms = Date.now()) {
+  return Math.floor((easternWallMs(ms) - TREND_CHANGE_HOUR * 3600 * 1000) / DAY_MS);
+}
+
+// The instant the trend day after `day` begins (noon Eastern of the next date).
+function nextTrendChangeMs(day) {
+  const wall = (day + 1) * DAY_MS + TREND_CHANGE_HOUR * 3600 * 1000;
+  return wall - (easternWallMs(wall) - wall);
+}
+
+function predictedTrend(day) {
+  const anchor = settings.trendAnchor || DEFAULT_TREND_ANCHOR;
+  const n = TREND_ROTATION.length;
+  return TREND_ROTATION[(((anchor.index + day - anchor.day) % n) + n) % n];
+}
+
+// Once per trend day, fill in that day's trend (and its default bonus). Within a day
+// the user's own choice is left alone. Returns true when it changed the trend day.
+function syncTrendToRotation() {
+  const day = trendDayAt();
+  if (settings.trendDay === day) return false;
+  settings.trendDay = day;
+  settings.trendCategory = predictedTrend(day);
+  settings.trendBonus = TREND_BONUS_DEFAULTS[settings.trendCategory] ?? settings.trendBonus;
+  persistSettings();
+  return true;
+}
+
+// Running the optimizer with one of the rotation's trends selected marks it as
+// today's trend, so the following days are predicted from it.
+function anchorRotationToSelection() {
+  const index = TREND_ROTATION.indexOf(settings.trendCategory);
+  if (index < 0) return;
+  const day = trendDayAt();
+  settings.trendAnchor = { day, index };
+  settings.trendDay = day;
+  persistSettings();
+}
+
+function tickRotation() {
+  if (syncTrendToRotation()) {
+    applySettings();
+    if (lastView?.type === 'results') runOptimizer();
+  }
+  updateTrendHint();
+}
+
+function formatDuration(ms) {
+  const mins = Math.max(0, Math.ceil(ms / 60000));
+  return I18N.t('time.hm', { h: Math.floor(mins / 60), m: mins % 60 });
+}
+
+function trendLabel(trend) {
+  const type = masterData.dishes.some(d => d.type === trend)
+    ? 'dishTypes'
+    : masterData.ingredients.some(i => i.category === trend)
+      ? 'ingredientCategories'
+      : 'ingredients';
+  return I18N.data(type, trend);
+}
+
+function updateTrendHint() {
+  const day = trendDayAt();
+  const today = predictedTrend(day);
+  const selected = document.getElementById('trendCategory').value;
+  let html = I18N.t('rotation.status', {
+    today: trendLabel(today),
+    next: trendLabel(predictedTrend(day + 1)),
+    time: formatDuration(nextTrendChangeMs(day) - Date.now()),
+  });
+  if (TREND_ROTATION.includes(selected) && selected !== today) {
+    html += '<br>' + I18N.t('rotation.reanchor', { trend: trendLabel(selected) });
+  }
+  document.getElementById('trendRotationHint').innerHTML = html;
+}
 
 // ── TREND DROPDOWN ─────────────────────────────────────────────────────────
 function populateTrendDropdown() {
@@ -532,6 +637,7 @@ const TREND_BONUS_DEFAULTS = {
   'Desserts': 1.0,
 };
 document.getElementById('trendCategory').addEventListener('change', e => {
+  updateTrendHint();
   const bonus = TREND_BONUS_DEFAULTS[e.target.value];
   if (bonus === undefined) return;
   document.getElementById('trendBonus').value = bonus.toFixed(2);
@@ -550,9 +656,31 @@ function nCr(n, r) {
 // ── OPTIMIZER ──────────────────────────────────────────────────────────────
 document.getElementById('btnRun').addEventListener('click', () => {
   saveSettings();
+  anchorRotationToSelection();
+  updateTrendHint();
   updateRosterSummary();
   runOptimizer();
 });
+
+// ── SETUP CHANGES ──────────────────────────────────────────────────────────
+// The best setup of each run is kept per trend day, so a run can show what to swap
+// compared with the setup from the last earlier day the optimizer was run.
+function loadSetups() {
+  try { return JSON.parse(localStorage.getItem(SETUPS_KEY)) || {}; } catch { return {}; }
+}
+
+function baselineSetup(day) {
+  const { prev, today } = loadSetups();
+  if (today && today.day !== day) return today;
+  return prev || null;
+}
+
+function saveSetup(setup) {
+  const setups = loadSetups();
+  if (setups.today && setups.today.day !== setup.day) setups.prev = setups.today;
+  setups.today = setup;
+  try { localStorage.setItem(SETUPS_KEY, JSON.stringify(setups)); } catch {}
+}
 
 // Trends whose bonus the game adds after Price_Multiply instead of scaling it (lowercase).
 const POST_MULTIPLIER_TRENDS = new Set(['coffee beans']);
@@ -618,7 +746,16 @@ function runOptimizer() {
     ? getCombinations(ownedChars, Math.min(ownedChars.length, maxChars))
     : [[]];
 
-  let bestScore = 0, bestData = null;
+  const day = trendDayAt();
+  const baseline = baselineSetup(day);
+  const baseDishes = new Set(baseline?.dishes || []);
+  const baseChars  = new Set(baseline?.chars || []);
+  // Among equally good setups, prefer the one closest to the previous setup.
+  const overlapWithBaseline = (menu, log) =>
+    menu.filter(d => baseDishes.has(d.name)).length + log.filter(l => baseChars.has(l.name)).length;
+  const EPS = 1e-6;
+
+  let bestScore = 0, bestOverlap = -1, bestData = null;
 
   dishCombos.forEach(testMenu => {
     const tagCounts = {};
@@ -703,8 +840,12 @@ function runOptimizer() {
       const totalIncome = testMenu.reduce((sum, d) =>
         sum + ((d.basePrice + currentPriceBuff) * currentPriceMultiplier + d.trendBonus) * trafficRatio, 0);
 
-      if (totalIncome > bestScore) {
+      const better = totalIncome > bestScore + EPS;
+      const tied = !better && baseline && totalIncome > bestScore - EPS;
+      const overlap = (better || tied) && baseline ? overlapWithBaseline(testMenu, tempLog) : -1;
+      if (better || (tied && overlap > bestOverlap)) {
         bestScore = totalIncome;
+        bestOverlap = overlap;
         bestData = {
           dishes: testMenu, traffic: currentTraffic,
           priceBuff: currentPriceBuff, priceMultiplier: currentPriceMultiplier,
@@ -715,6 +856,13 @@ function runOptimizer() {
   });
 
   if (!bestData) { showError('error.noRoster'); return; }
+  const setup = {
+    day, trend: trendCategory,
+    dishes: bestData.dishes.map(d => d.name),
+    chars: bestData.log.map(l => l.name).filter(n => n !== 'Hotori Cat Decor'),
+  };
+  saveSetup(setup);
+  bestData.baseline = baseline;
   showResults(bestData);
 }
 
@@ -774,13 +922,29 @@ function showResults(data) {
   const { trendCategory, trendBonus } = settings;
   const trafficRatio = data.traffic / 100;
 
-  const trendType = masterData.dishes.some(d => d.type === trendCategory)
-    ? 'dishTypes'
-    : masterData.ingredients.some(i => i.category === trendCategory)
-      ? 'ingredientCategories'
-      : 'ingredients';
   const trendHtml = trendCategory
-    ? `<div style="font-family:var(--mono);font-size:0.78rem;color:var(--accent);margin-bottom:0.5rem">🔥 ${I18N.t('results.trend', { category: I18N.data(trendType, trendCategory), bonus: trendBonus.toFixed(2) })}</div>`
+    ? `<div style="font-family:var(--mono);font-size:0.78rem;color:var(--accent);margin-bottom:0.5rem">🔥 ${I18N.t('results.trend', { category: trendLabel(trendCategory), bonus: trendBonus.toFixed(2) })}</div>`
+    : '';
+
+  // What changed since the previous trend day's setup.
+  const base = data.baseline;
+  const isNewDish = name => base && !base.dishes.includes(name);
+  const isNewChar = name => base && name !== 'Hotori Cat Decor' && !base.chars.includes(name);
+  const currentChars = data.log.map(l => l.name);
+  const removedDishes = base ? base.dishes.filter(n => !data.dishes.some(d => d.name === n)) : [];
+  const removedChars  = base ? base.chars.filter(n => !currentChars.includes(n)) : [];
+  const newBadge = `<span class="swap-badge">${I18N.t('changes.swapIn')}</span>`;
+  let changesHtml = '';
+  if (base) {
+    const vars = { date: formatTrendDay(base.day), trend: base.trend ? trendLabel(base.trend) : I18N.t('settings.none') };
+    const nDishes = data.dishes.filter(d => isNewDish(d.name)).length;
+    const nChars  = data.log.filter(l => isNewChar(l.name)).length;
+    changesHtml = (nDishes || nChars || removedDishes.length || removedChars.length)
+      ? `<div class="result-changes">🔁 ${I18N.t('changes.since', vars)}<br><span>${I18N.t('changes.count', { dishes: nDishes, chars: nChars })}</span></div>`
+      : `<div class="result-changes unchanged">✓ ${I18N.t('changes.none', vars)}</div>`;
+  }
+  const swapOutHtml = (key, names, label) => names.length
+    ? `<div class="swap-out">↩ ${I18N.t(key, { list: names.map(label).join(I18N.t('common.listSep')) })}</div>`
     : '';
 
   const statsHtml = `
@@ -817,10 +981,11 @@ function showResults(data) {
       ${sortedDishes.map(d => {
         const finalPrice = (d.basePrice + data.priceBuff) * data.priceMultiplier + d.trendBonus;
         return `
-          <div class="result-dish">
+          <div class="result-dish${isNewDish(d.name) ? ' swap-in' : ''}">
             <div class="result-dish-name">
               ${d.isTrending ? '<span class="trend-badge">🔥</span>' : ''}
               ${I18N.data('dishes', d.name)}
+              ${isNewDish(d.name) ? newBadge : ''}
               <span style="font-size:0.7rem;color:var(--text3);font-family:var(--mono)">${I18N.data('dishTypes', d.type)}</span>
             </div>
             <div style="display:flex;gap:1rem;font-family:var(--mono);font-size:0.8rem">
@@ -829,7 +994,8 @@ function showResults(data) {
             </div>
           </div>`;
       }).join('')}
-    </div>`;
+    </div>
+    ${swapOutHtml('changes.swapOutDishes', removedDishes, n => I18N.data('dishes', n))}`;
 
   // Show buffs in game order (data.js order, then custom characters), with Hotori Cat Decor last.
   const charOrder = new Map(getAllCharacters().map((c, i) => [c.name, i]));
@@ -841,20 +1007,27 @@ function showResults(data) {
     <div class="result-section-title" style="margin-top:1rem">👥 ${I18N.t('results.characterBuffs')}</div>
     <div class="result-log">
       ${sortedLog.map(e => {
-        let nameLabel;
-        if (e.name === 'Hotori Cat Decor') nameLabel = I18N.data('decorations', e.name);
-        else if (isCustomCharacterName(e.name)) nameLabel = e.name;
-        else nameLabel = I18N.data('characters', e.name);
+        const nameLabel = e.name === 'Hotori Cat Decor' ? I18N.data('decorations', e.name) : characterLabel(e.name);
         return `
-        <div class="log-entry">
-          <span class="log-name">${nameLabel}</span>
+        <div class="log-entry${isNewChar(e.name) ? ' swap-in' : ''}">
+          <span class="log-name">${nameLabel}${isNewChar(e.name) ? ' ' + newBadge : ''}</span>
           <span class="log-buffs">${e.buffs.map(buff => I18N.t(buff.key, { value: buff.value })).join(I18N.t('common.and'))}</span>
         </div>`;
       }).join('')}
     </div>` : '';
+  const charSwapOutHtml = swapOutHtml('changes.swapOutChars', removedChars, characterLabel);
 
   document.getElementById('resultsArea').innerHTML = `
-    <div class="results-output">${trendHtml}${statsHtml}${dishesHtml}${logHtml}</div>`;
+    <div class="results-output">${trendHtml}${changesHtml}${statsHtml}${dishesHtml}${logHtml}${charSwapOutHtml}</div>`;
+}
+
+function characterLabel(name) {
+  return isCustomCharacterName(name) ? name : I18N.data('characters', name);
+}
+
+function formatTrendDay(day) {
+  const locale = I18N.getLanguage() === 'zh-CN' ? 'zh-CN' : 'en-US';
+  return new Date(day * DAY_MS).toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 // ── START ──────────────────────────────────────────────────────────────────
@@ -867,6 +1040,7 @@ document.addEventListener('languagechange', () => {
   renderDishes();
   renderCharacters();
   updateRosterSummary();
+  updateTrendHint();
   if (lastView?.type === 'results') showResults(lastView.data);
   if (lastView?.type === 'error') showError(lastView.key, lastView.variables);
 });
