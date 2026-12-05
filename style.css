@@ -200,6 +200,10 @@ select option { background: var(--bg3); }
   text-transform: uppercase; padding: 0.05rem 0.4rem; border-radius: 999px;
   background: rgba(74,222,128,0.15); color: var(--green);
 }
+.swap-from { color: var(--red); }
+.swap-arrow { color: var(--text3); margin: 0 0.4rem; }
+.result-dish-name .swap-arrow { margin: 0; }
+.log-entry.swap-in .log-name { color: var(--green); }
 .swap-out { font-family: var(--mono); font-size: 0.75rem; color: var(--red); margin-top: 0.4rem; }
 .result-changes {
   font-family: var(--mono); font-size: 0.78rem; color: var(--green);

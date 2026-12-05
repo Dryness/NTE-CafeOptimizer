@@ -1063,9 +1063,37 @@ function showResults(data) {
   const isNewDish = name => base && !base.dishes.includes(name);
   const isNewChar = name => base && name !== 'Hotori Cat Decor' && !base.chars.includes(name);
   const currentChars = data.log.map(l => l.name);
-  const removedDishes = base ? base.dishes.filter(n => !data.dishes.some(d => d.name === n)) : [];
-  const removedChars  = base ? base.chars.filter(n => !currentChars.includes(n)) : [];
+  const dishOrder = new Map(masterData.dishes.map((d, i) => [d.name, i]));
+  const charOrder = new Map(getAllCharacters().map((c, i) => [c.name, i]));
+  const byOrder = order => (a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity);
+  const removedDishes = base ? base.dishes.filter(n => !data.dishes.some(d => d.name === n)).sort(byOrder(dishOrder)) : [];
+  const removedChars  = base ? base.chars.filter(n => !currentChars.includes(n)).sort(byOrder(charOrder)) : [];
+  // Pair each new dish/character with one it replaces, so a row reads "old → new".
+  // Dishes of the same type are paired first; the rest pair up in game order.
+  // Whatever is left over keeps a NEW badge or goes on a "Swap out" line.
+  const pairUp = (added, removed, sameKind = () => false) => {
+    const pairs = new Map();
+    const left = [...removed];
+    for (const pass of [true, false]) {
+      added.forEach(a => {
+        if (pairs.has(a)) return;
+        const i = left.findIndex(r => !pass || sameKind(a, r));
+        if (i >= 0) pairs.set(a, left.splice(i, 1)[0]);
+      });
+    }
+    return { pairs, unpaired: left };
+  };
+  const dishType = name => masterData.dishes.find(d => d.name === name)?.type;
+  const dishSwaps = pairUp(
+    data.dishes.map(d => d.name).filter(isNewDish).sort(byOrder(dishOrder)),
+    removedDishes, (a, b) => dishType(a) === dishType(b));
+  const charSwaps = pairUp(currentChars.filter(isNewChar).sort(byOrder(charOrder)), removedChars);
   const newBadge = `<span class="swap-badge">${I18N.t('changes.swapIn')}</span>`;
+  // Marker shown before a new dish/character's name: "old →" when paired, otherwise after it a NEW badge.
+  const swapFrom = (swaps, name, label) => swaps.pairs.has(name)
+    ? `<span class="swap-from">${label(swaps.pairs.get(name))}</span><span class="swap-arrow">→</span>`
+    : '';
+  const swapBadge = (swaps, isNew, name) => isNew(name) && !swaps.pairs.has(name) ? newBadge : '';
   let changesHtml = '';
   if (base) {
     const vars = { date: formatTrendDay(base.day), trend: base.trend ? trendLabel(base.trend) : I18N.t('settings.none') };
@@ -1104,7 +1132,6 @@ function showResults(data) {
     </div>`;
 
   // Show the menu in game order (data.js order) rather than the optimizer's type/price grouping.
-  const dishOrder = new Map(masterData.dishes.map((d, i) => [d.name, i]));
   const sortedDishes = [...data.dishes].sort((a, b) => dishOrder.get(a.name) - dishOrder.get(b.name));
 
   const dishesHtml = `
@@ -1116,8 +1143,9 @@ function showResults(data) {
           <div class="result-dish${isNewDish(d.name) ? ' swap-in' : ''}">
             <div class="result-dish-name">
               ${d.isTrending ? '<span class="trend-badge">🔥</span>' : ''}
+              ${swapFrom(dishSwaps, d.name, n => I18N.data('dishes', n))}
               ${I18N.data('dishes', d.name)}
-              ${isNewDish(d.name) ? newBadge : ''}
+              ${swapBadge(dishSwaps, isNewDish, d.name)}
               <span style="font-size:0.7rem;color:var(--text3);font-family:var(--mono)">${I18N.data('dishTypes', d.type)}</span>
             </div>
             <div style="display:flex;gap:1rem;font-family:var(--mono);font-size:0.8rem">
@@ -1127,10 +1155,9 @@ function showResults(data) {
           </div>`;
       }).join('')}
     </div>
-    ${swapOutHtml('changes.swapOutDishes', removedDishes, n => I18N.data('dishes', n))}`;
+    ${swapOutHtml('changes.swapOutDishes', dishSwaps.unpaired, n => I18N.data('dishes', n))}`;
 
   // Show buffs in game order (data.js order, then custom characters), with Hotori Cat Decor last.
-  const charOrder = new Map(getAllCharacters().map((c, i) => [c.name, i]));
   const logRank = e => e.name === 'Hotori Cat Decor' ? Infinity
     : (charOrder.get(e.name) ?? Number.MAX_SAFE_INTEGER);
   const sortedLog = [...data.log].sort((a, b) => logRank(a) - logRank(b));
@@ -1142,12 +1169,12 @@ function showResults(data) {
         const nameLabel = e.name === 'Hotori Cat Decor' ? I18N.data('decorations', e.name) : characterLabel(e.name);
         return `
         <div class="log-entry${isNewChar(e.name) ? ' swap-in' : ''}">
-          <span class="log-name">${nameLabel}${isNewChar(e.name) ? ' ' + newBadge : ''}</span>
+          <span class="log-name">${swapFrom(charSwaps, e.name, characterLabel)}${nameLabel}${swapBadge(charSwaps, isNewChar, e.name) ? ' ' + newBadge : ''}</span>
           <span class="log-buffs">${e.buffs.map(buff => I18N.t(buff.key, { value: buff.value })).join(I18N.t('common.and'))}</span>
         </div>`;
       }).join('')}
     </div>` : '';
-  const charSwapOutHtml = swapOutHtml('changes.swapOutChars', removedChars, characterLabel);
+  const charSwapOutHtml = swapOutHtml('changes.swapOutChars', charSwaps.unpaired, characterLabel);
 
   document.getElementById('resultsArea').innerHTML = `
     <div class="results-output">${trendHtml}${changesHtml}${statsHtml}${dishesHtml}${logHtml}${charSwapOutHtml}</div>`;
