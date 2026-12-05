@@ -231,24 +231,10 @@ function syncTrendToRotation() {
   return true;
 }
 
-// Running the optimizer with a trend from the rotation selected marks it as today's
-// trend. If it appears more than once, the nearest entry from today onwards is used.
-function anchorRotationToSelection() {
-  if (!autoFillOn()) return;
-  const rotation = getRotation();
-  const day = trendDayAt();
-  const todayIndex = rotationIndexAt(day);
-  const n = rotation.length;
-  let best = -1;
-  for (let step = 0; step < n; step++) {
-    const i = (todayIndex + step) % n;
-    if (rotation[i] === settings.trendCategory) { best = i; break; }
-  }
-  if (best < 0) return;
-  settings.trendAnchor = { day, index: best };
-  settings.trendDay = day;
-  persistSettings();
-  renderRotation();
+// With auto-fill on, a run with any trend other than today's rotation trend is a
+// preview: it shows results but doesn't replace today's saved setup.
+function isPreviewTrend(trend) {
+  return autoFillOn() && trend !== predictedTrend(trendDayAt());
 }
 
 // Runs every 30 s. Re-renders the list only when the trend day changes, so an open
@@ -383,8 +369,8 @@ function updateTrendHint() {
     next: trendLabel(predictedTrend(day + 1)),
     time: formatDuration(nextTrendChangeMs(day) - Date.now()),
   });
-  if (selected && getRotation().includes(selected) && selected !== predictedTrend(day)) {
-    html += '<br>' + I18N.t('rotation.reanchor', { trend: trendLabel(selected) });
+  if (isPreviewTrend(selected)) {
+    html += '<br>' + I18N.t('rotation.preview', { today: trendLabel(predictedTrend(day)) });
   }
   hint.innerHTML = html;
 }
@@ -788,7 +774,6 @@ function nCr(n, r) {
 // ── OPTIMIZER ──────────────────────────────────────────────────────────────
 document.getElementById('btnRun').addEventListener('click', () => {
   saveSettings();
-  anchorRotationToSelection();
   updateTrendHint();
   updateRosterSummary();
   runOptimizer();
@@ -879,7 +864,10 @@ function runOptimizer() {
     : [[]];
 
   const day = trendDayAt();
-  const baseline = baselineSetup(day);
+  const preview = isPreviewTrend(trendCategory);
+  // A preview is compared with the latest saved setup (normally today's) to show what
+  // to change for that trend; a real run with the last earlier day's setup.
+  const baseline = preview ? (loadSetups().today || null) : baselineSetup(day);
   const baseDishes = new Set(baseline?.dishes || []);
   const baseChars  = new Set(baseline?.chars || []);
   // Among equally good setups, prefer the one closest to the previous setup.
@@ -993,7 +981,8 @@ function runOptimizer() {
     dishes: bestData.dishes.map(d => d.name),
     chars: bestData.log.map(l => l.name).filter(n => n !== 'Hotori Cat Decor'),
   };
-  saveSetup(setup);
+  bestData.preview = preview;
+  if (!preview) saveSetup(setup);
   bestData.baseline = baseline;
   showResults(bestData);
 }
@@ -1100,9 +1089,12 @@ function showResults(data) {
     const nDishes = data.dishes.filter(d => isNewDish(d.name)).length;
     const nChars  = data.log.filter(l => isNewChar(l.name)).length;
     changesHtml = (nDishes || nChars || removedDishes.length || removedChars.length)
-      ? `<div class="result-changes">🔁 ${I18N.t('changes.since', vars)}<br><span>${I18N.t('changes.count', { dishes: nDishes, chars: nChars })}</span></div>`
-      : `<div class="result-changes unchanged">✓ ${I18N.t('changes.none', vars)}</div>`;
+      ? `<div class="result-changes">🔁 ${I18N.t(data.preview ? 'changes.previewSince' : 'changes.since', vars)}<br><span>${I18N.t('changes.count', { dishes: nDishes, chars: nChars })}</span></div>`
+      : `<div class="result-changes unchanged">✓ ${I18N.t(data.preview ? 'changes.previewNone' : 'changes.none', vars)}</div>`;
   }
+  const previewHtml = data.preview
+    ? `<div class="result-preview">👁 ${I18N.t('results.preview')}</div>`
+    : '';
   const swapOutHtml = (key, names, label) => names.length
     ? `<div class="swap-out">↩ ${I18N.t(key, { list: names.map(label).join(I18N.t('common.listSep')) })}</div>`
     : '';
@@ -1142,9 +1134,9 @@ function showResults(data) {
         return `
           <div class="result-dish${isNewDish(d.name) ? ' swap-in' : ''}">
             <div class="result-dish-name">
-              ${d.isTrending ? '<span class="trend-badge">🔥</span>' : ''}
               ${swapFrom(dishSwaps, d.name, n => I18N.data('dishes', n))}
-              ${I18N.data('dishes', d.name)}
+              ${d.isTrending ? '<span class="trend-badge">🔥</span>' : ''}
+              <span class="dish-label">${I18N.data('dishes', d.name)}</span>
               ${swapBadge(dishSwaps, isNewDish, d.name)}
               <span style="font-size:0.7rem;color:var(--text3);font-family:var(--mono)">${I18N.data('dishTypes', d.type)}</span>
             </div>
@@ -1177,7 +1169,7 @@ function showResults(data) {
   const charSwapOutHtml = swapOutHtml('changes.swapOutChars', charSwaps.unpaired, characterLabel);
 
   document.getElementById('resultsArea').innerHTML = `
-    <div class="results-output">${trendHtml}${changesHtml}${statsHtml}${dishesHtml}${logHtml}${charSwapOutHtml}</div>`;
+    <div class="results-output">${trendHtml}${previewHtml}${changesHtml}${statsHtml}${dishesHtml}${logHtml}${charSwapOutHtml}</div>`;
 }
 
 function characterLabel(name) {

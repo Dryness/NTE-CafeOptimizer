@@ -203,7 +203,12 @@ select option { background: var(--bg3); }
 .swap-from { color: var(--red); }
 .swap-arrow { color: var(--text3); margin: 0 0.4rem; }
 .result-dish-name .swap-arrow { margin: 0; }
-.log-entry.swap-in .log-name { color: var(--green); }
+.log-entry.swap-in .log-name,
+.result-dish.swap-in .dish-label { color: var(--green); }
+.result-preview {
+  font-family: var(--mono); font-size: 0.78rem; color: var(--blue);
+  border: 1px dashed var(--blue); border-radius: var(--radius); padding: 0.5rem 0.75rem;
+}
 .swap-out { font-family: var(--mono); font-size: 0.75rem; color: var(--red); margin-top: 0.4rem; }
 .result-changes {
   font-family: var(--mono); font-size: 0.78rem; color: var(--green);
