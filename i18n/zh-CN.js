@@ -13,6 +13,8 @@ globalThis.I18N_MESSAGES['zh-CN'] = {
   'settings.none': '— 无 —',
   'settings.trendBonus': '潮流加成（+方斯）',
   'settings.popularityBonus': '人气加成',
+  'settings.popularityMax': '最大',
+  'settings.popularityHint': '当前游戏内上限：+0.09（9%）',
   'settings.hotoriCatDecor': '专属客服摆件',
   'settings.run': '开始优化',
   'results.title': '结果',

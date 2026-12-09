@@ -13,6 +13,8 @@ globalThis.I18N_MESSAGES.en = {
   'settings.none': '— None —',
   'settings.trendBonus': 'Trend Bonus (+Fons)',
   'settings.popularityBonus': 'Popularity Bonus',
+  'settings.popularityMax': 'Max',
+  'settings.popularityHint': 'Current in-game max: +0.09 (9%)',
   'settings.hotoriCatDecor': 'Hotori Cat Decor',
   'settings.run': 'Run Optimizer',
   'results.title': 'Results',

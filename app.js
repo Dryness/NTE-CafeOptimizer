@@ -744,6 +744,14 @@ function updateRosterSummary() {
   document.getElementById(id).addEventListener('change', () => { saveSettings(); updateRosterSummary(); });
 });
 
+// Highest Popularity Bonus in-game: the "Total Income Multiplier for All Shops" upgrade
+// tops out at 0.090 (checked in-game 2026-12-09).
+const MAX_POPULARITY_BONUS = 0.09;
+document.getElementById('btnPopularityMax').addEventListener('click', () => {
+  document.getElementById('popularityBonus').value = MAX_POPULARITY_BONUS;
+  saveSettings();
+});
+
 // Default Trend Bonus for known trends. Picking one of these fills in the bonus;
 // other trends keep whatever bonus is currently entered, and the user can still edit it.
 const TREND_BONUS_DEFAULTS = {

@@ -63,7 +63,11 @@
 
           <div class="field-group">
             <label data-i18n="settings.popularityBonus">Popularity Bonus</label>
-            <input type="number" id="popularityBonus" step="0.01" value="0" />
+            <div class="input-with-btn">
+              <input type="number" id="popularityBonus" step="0.01" value="0" />
+              <button type="button" class="btn-bulk" id="btnPopularityMax" data-i18n="settings.popularityMax">Max</button>
+            </div>
+            <span class="field-hint" data-i18n="settings.popularityHint">Current in-game max: +0.09 (9%)</span>
           </div>
 
           <div class="setting-row">
