@@ -19,6 +19,7 @@ These changes have been submitted upstream in [Kuro-121#5](https://github.com/Ku
 
 Fork only (not part of the upstream PR):
 - Trend Rotation panel (below Settings): set the order of trends your game cycles through (default: Coffee Beans → Main Dishes → Desserts → Beverages → Flour → Fruit) and mark today's. Trends change at noon US Eastern, and the Trend field fills in each day's trend automatically (can be turned off). Running the optimizer with a different trend is a preview: it shows the swaps from your latest setup but isn't saved.
+- Popularity Bonus Max button: fills in the current in-game cap of +0.09 (the "Total Income Multiplier for All Shops" upgrade tops out at 0.090), with the cap shown under the field. Changing the bonus updates results already on screen.
 - Swap highlights: results show what to change compared with your setup from the last earlier day you ran the optimizer, in the row itself (e.g. `Ham & Cheese → Tiramisu`, `Skia → Lacrimosa`). Among equally good setups, the one closest to that setup is preferred.
 
 ## Features

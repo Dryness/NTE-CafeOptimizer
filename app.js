@@ -16,6 +16,7 @@ let lastView = null;
 function init() {
   masterData = MASTER_DATA;
   I18N.apply();
+  renderPopularityHint();
   loadSettings();
   syncTrendToRotation();
   loadUserState();
@@ -744,12 +745,27 @@ function updateRosterSummary() {
   document.getElementById(id).addEventListener('change', () => { saveSettings(); updateRosterSummary(); });
 });
 
+// The Popularity Bonus only scales the income shown, so results on screen are redrawn
+// with the new value instead of waiting for the next run.
+function refreshResultsForPopularity() {
+  if (lastView?.type === 'results') showResults(lastView.data);
+}
+['input', 'change'].forEach(type =>
+  document.getElementById('popularityBonus').addEventListener(type, refreshResultsForPopularity));
+
 // Highest Popularity Bonus in-game: the "Total Income Multiplier for All Shops" upgrade
-// tops out at 0.090 (checked in-game 2026-12-09).
+// tops out at 0.090 (checked in-game 2026-12-09). The hint under the field is filled from this.
 const MAX_POPULARITY_BONUS = 0.09;
+function renderPopularityHint() {
+  document.getElementById('popularityHint').textContent = I18N.t('settings.popularityHint', {
+    max: MAX_POPULARITY_BONUS.toFixed(2),
+    percent: +(MAX_POPULARITY_BONUS * 100).toFixed(2),
+  });
+}
 document.getElementById('btnPopularityMax').addEventListener('click', () => {
   document.getElementById('popularityBonus').value = MAX_POPULARITY_BONUS;
   saveSettings();
+  refreshResultsForPopularity();
 });
 
 // Default Trend Bonus for known trends. Picking one of these fills in the bonus;
@@ -990,6 +1006,8 @@ function runOptimizer() {
     chars: bestData.log.map(l => l.name).filter(n => n !== 'Hotori Cat Decor'),
   };
   bestData.preview = preview;
+  bestData.trendCategory = trendCategory;
+  bestData.trendBonus = trendBonus;
   if (!preview) saveSetup(setup);
   bestData.baseline = baseline;
   showResults(bestData);
@@ -1048,7 +1066,8 @@ function showError(key, variables = {}) {
 
 function showResults(data) {
   lastView = { type: 'results', data };
-  const { trendCategory, trendBonus } = settings;
+  // The trend the run used, not the current field, since results can be redrawn later.
+  const { trendCategory, trendBonus } = data;
   const trafficRatio = data.traffic / 100;
 
   const trendHtml = trendCategory
@@ -1200,6 +1219,7 @@ document.addEventListener('languagechange', () => {
   renderCharacters();
   updateRosterSummary();
   renderRotation();
+  renderPopularityHint();
   if (lastView?.type === 'results') showResults(lastView.data);
   if (lastView?.type === 'error') showError(lastView.key, lastView.variables);
 });
