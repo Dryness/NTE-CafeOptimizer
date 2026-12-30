@@ -157,7 +157,8 @@ globalThis.I18N_DATA_NAMES = {
     'Shinku': '真红',
     'Iroi': '伊洛伊',
     'Linko': '灵可',
-    'Akane Rin': '明音凛'
+    'Akane Rin': '明音凛',
+    'Nitsa': '妮夏'
   },
   skillTypes: {
     'Price_Flat': '固定价格加成',
